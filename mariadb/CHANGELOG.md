@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.7.3
+
+- Log database, user and privilege setup failures instead of discarding them, and abort when the service user can't be set up
+
 ## 2.7.2
 
 - Add option to configure MariaDB server parameters (see also [home-assistant/addons#3754](https://github.com/home-assistant/addons/issues/3754))

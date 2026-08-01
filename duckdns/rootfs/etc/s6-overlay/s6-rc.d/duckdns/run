@@ -39,7 +39,9 @@ function le_renew() {
         domain_args+=("--domain" "${domain}")
     done
 
-    dehydrated --cron --algo "${ALGO}" --hook /root/hooks.sh --challenge dns-01 "${domain_args[@]}" --out "${CERT_DIR}" --config "${WORK_DIR}/config" || true
+    if ! dehydrated --cron --algo "${ALGO}" --hook /root/hooks.sh --challenge dns-01 "${domain_args[@]}" --out "${CERT_DIR}" --config "${WORK_DIR}/config"; then
+        bashio::log.error "Certificate renewal failed, retrying in 12 hours"
+    fi
     LE_UPDATE="$(date +%s)"
 }
 
@@ -60,7 +62,8 @@ if bashio::config.true 'lets_encrypt.accept_terms'; then
         # Create empty dehydrated config file so that this dir will be used for storage
         touch "${WORK_DIR}/config"
 
-        dehydrated --register --accept-terms --config "${WORK_DIR}/config"
+        dehydrated --register --accept-terms --config "${WORK_DIR}/config" \
+            || bashio::exit.nok "Registration at Let's Encrypt failed"
     fi
 fi
 
@@ -68,8 +71,19 @@ fi
 bashio::log.info "Starting DuckDNS..."
 while true; do
 
-    [[ ${IPV4} != *:/* ]] && ipv4=${IPV4} || ipv4=$(curl -s -m 10 "${IPV4}")
-    [[ ${IPV6} != *:/* ]] && ipv6=${IPV6} || ipv6=$(curl -s -m 10 "${IPV6}")
+    if [[ ${IPV4} != *:/* ]]; then
+        ipv4=${IPV4}
+    elif ! ipv4=$(curl -s -m 10 "${IPV4}"); then
+        bashio::log.warning "Can't fetch the IPv4 address from ${IPV4}"
+        ipv4=""
+    fi
+
+    if [[ ${IPV6} != *:/* ]]; then
+        ipv6=${IPV6}
+    elif ! ipv6=$(curl -s -m 10 "${IPV6}"); then
+        bashio::log.warning "Can't fetch the IPv6 address from ${IPV6}"
+        ipv6=""
+    fi
 
     # Get IPv6-address from host interface
     if [[ -n "$IPV6" && ${ipv6} != *:* ]]; then
@@ -92,7 +106,7 @@ while true; do
 		bashio::log.info "${answer}"
       	    fi
         else
-            bashio::log.warning "${answer}"
+            bashio::log.warning "DuckDNS update failed: ${answer:-no response from duckdns.org}"
         fi
     fi
 
@@ -104,7 +118,7 @@ while true; do
 		bashio::log.info "${answer}"
       	    fi
         else
-            bashio::log.warning "${answer}"
+            bashio::log.warning "DuckDNS update failed: ${answer:-no response from duckdns.org}"
         fi
     fi
 
