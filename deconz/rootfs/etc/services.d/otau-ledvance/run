@@ -4,6 +4,7 @@
 # ==============================================================================
 # Download available firmware update for OSRAM Ledvance
 # ==============================================================================
+# shellcheck disable=SC1091
 # shellcheck source=deconz/rootfs/usr/lib/deconz/otau.sh
 source /usr/lib/deconz/otau.sh
 

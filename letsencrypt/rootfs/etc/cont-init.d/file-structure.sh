@@ -3,6 +3,7 @@
 # ==============================================================================
 # Init folder & structures
 # ==============================================================================
+# shellcheck disable=SC1091
 # shellcheck source=letsencrypt/rootfs/usr/lib/letsencrypt/dns.sh
 source /usr/lib/letsencrypt/dns.sh
 

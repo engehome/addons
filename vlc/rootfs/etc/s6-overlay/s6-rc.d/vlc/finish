@@ -4,6 +4,7 @@
 # ==============================================================================
 # Take down the S6 supervision tree when vlc fails
 # ==============================================================================
+# shellcheck disable=SC1091
 # shellcheck source=vlc/rootfs/etc/s6-overlay/scripts/service-finish.sh
 source /etc/s6-overlay/scripts/service-finish.sh
 
