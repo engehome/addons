@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.7.3
+
+- Escape configured database names, usernames and passwords before use in SQL
+- Pass SQL via stdin so credentials no longer appear in the process list
+
 ## 2.7.2
 
 - Add option to configure MariaDB server parameters (see also [home-assistant/addons#3754](https://github.com/home-assistant/addons/issues/3754))

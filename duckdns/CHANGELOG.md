@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.19.1
+
+- Pass the DuckDNS token via a curl config on stdin so it is no longer exposed in the process list
+
 ## 1.19.0
 
 - Wait for up to 60 seconds for TXT record to propagate when deploying challenges

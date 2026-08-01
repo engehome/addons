@@ -28,7 +28,7 @@ function add-ssh-key {
 
     (
         echo "Host *"
-        echo "    StrictHostKeyChecking no"
+        echo "    StrictHostKeyChecking accept-new"
     ) > ~/.ssh/config
 
     bashio::log.info "[Info] Setup deployment_key on id_${DEPLOYMENT_KEY_PROTOCOL}"
@@ -69,7 +69,7 @@ if [ -n "$DEPLOYMENT_KEY" ]; then
     IFS=':' read -ra GIT_URL_PARTS <<< "$REPOSITORY"
     # shellcheck disable=SC2029
     DOMAIN="${GIT_URL_PARTS[0]}"
-    if OUTPUT_CHECK=$(ssh -T -o "StrictHostKeyChecking=no" -o "BatchMode=yes" "$DOMAIN" 2>&1) || { [[ $DOMAIN = *"@github.com"* ]] && [[ $OUTPUT_CHECK = *"You've successfully authenticated"* ]]; }; then
+    if OUTPUT_CHECK=$(ssh -T -o "StrictHostKeyChecking=accept-new" -o "BatchMode=yes" "$DOMAIN" 2>&1) || { [[ $DOMAIN = *"@github.com"* ]] && [[ $OUTPUT_CHECK = *"You've successfully authenticated"* ]]; }; then
         bashio::log.info "[Info] Valid SSH connection for $DOMAIN"
     else
         bashio::log.warning "[Warn] No valid SSH connection for $DOMAIN"
@@ -83,6 +83,8 @@ if [ -n "$DEPLOYMENT_USER" ]; then
     cd /config || return
     bashio::log.info "[Info] setting up credential.helper for user: ${DEPLOYMENT_USER}"
     git config --system credential.helper 'store --file=/tmp/git-credentials'
+    touch /tmp/git-credentials
+    chmod 600 /tmp/git-credentials
 
     # Extract the hostname from repository
     h="$REPOSITORY"

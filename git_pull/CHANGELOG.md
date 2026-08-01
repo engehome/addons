@@ -1,5 +1,10 @@
 # Changelog
 
+## 8.0.2
+
+- Use `StrictHostKeyChecking=accept-new` instead of disabling host key checking
+- Restrict permissions of the git credentials file
+
 ## 8.0.1
 - Fix bashio warn(ing) logger usage breaking deployment keys
 
