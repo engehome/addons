@@ -1,5 +1,9 @@
 # Changelog
 
+## 3.11.2
+
+- Only store the certificate timestamp after a successful nginx reload, and log an error when the reload or the certificate lookup fails
+
 ## 3.11.1
 
 - Update to new nginx http2 directive. This also suppress a deprecation warning.

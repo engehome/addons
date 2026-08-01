@@ -1,5 +1,9 @@
 # Changelog
 
+## 8.2.1
+
+- Remove partially downloaded OTAU firmware files and log a warning when a download fails
+
 ## 8.2.0
 
 - Bump deCONZ to 2.30.2 [[CHANGELOG](https://github.com/dresden-elektronik/deconz-rest-plugin/releases/tag/v2.30.2)]

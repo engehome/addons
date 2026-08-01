@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.19.1
+
+- Log an error when certificate renewal, Let's Encrypt registration or fetching the IP address from an URL fails
+
 ## 1.19.0
 
 - Wait for up to 60 seconds for TXT record to propagate when deploying challenges

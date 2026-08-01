@@ -42,6 +42,8 @@ function add-ssh-key {
 }
 
 function git-clone {
+    local backup_file
+
     # create backup
     BACKUP_LOCATION="/tmp/config-$(date +%Y-%m-%d_%H-%M-%S)"
     bashio::log.info "[Info] Backup configuration to $BACKUP_LOCATION"
@@ -56,11 +58,20 @@ function git-clone {
     bashio::log.info "[Info] Start git clone"
     git clone "$REPOSITORY" /config || bashio::exit.nok "[Error] Git clone failed"
 
-    # try to copy non yml files back
-    cp "${BACKUP_LOCATION}" "!(*.yaml)" /config 2>/dev/null
+    # try to copy non yaml files back
+    for backup_file in "${BACKUP_LOCATION}"/*; do
+        [ -e "${backup_file}" ] || continue
+        [[ "${backup_file}" == *.yaml ]] && continue
+        if ! cp -rf "${backup_file}" /config; then
+            bashio::log.warning "[Warn] Failed to restore ${backup_file} into /config"
+        fi
+    done
 
     # try to copy secrets file back
-    cp "${BACKUP_LOCATION}/secrets.yaml" /config 2>/dev/null
+    if [ -f "${BACKUP_LOCATION}/secrets.yaml" ] \
+        && ! cp "${BACKUP_LOCATION}/secrets.yaml" /config; then
+        bashio::log.warning "[Warn] Failed to restore secrets.yaml from ${BACKUP_LOCATION}"
+    fi
 }
 
 function check-ssh-key {
@@ -80,9 +91,10 @@ fi
 
 function setup-user-password {
 if [ -n "$DEPLOYMENT_USER" ]; then
-    cd /config || return
+    cd /config || bashio::exit.nok "[Error] Failed to cd into /config"
     bashio::log.info "[Info] setting up credential.helper for user: ${DEPLOYMENT_USER}"
-    git config --system credential.helper 'store --file=/tmp/git-credentials'
+    git config --system credential.helper 'store --file=/tmp/git-credentials' \
+        || bashio::exit.nok "[Error] Failed to configure the git credential helper"
 
     # Extract the hostname from repository
     h="$REPOSITORY"
@@ -111,7 +123,8 @@ password=${DEPLOYMENT_PASSWORD}
     # Use git commands to write the credentials to ~/.git-credentials
     bashio::log.info "[Info] Saving git credentials to /tmp/git-credentials"
     # shellcheck disable=SC2259
-    git credential fill | git credential approve <<< "$cred_data"
+    git credential fill | git credential approve <<< "$cred_data" \
+        || bashio::exit.nok "[Error] Failed to store the git credentials"
 fi
 }
 
@@ -125,14 +138,16 @@ function git-synchronize {
 
     bashio::log.info "[Info] Local git repository exists"
     # Is the local repo set to the correct origin?
-    CURRENTGITREMOTEURL=$(git remote get-url --all "$GIT_REMOTE" | head -n 1)
+    CURRENTGITREMOTEURL=$(git remote get-url --all "$GIT_REMOTE") \
+        || bashio::exit.nok "[Error] Failed to read the URL of git remote $GIT_REMOTE"
+    CURRENTGITREMOTEURL=$(head -n 1 <<< "$CURRENTGITREMOTEURL")
     if [ "$CURRENTGITREMOTEURL" != "$REPOSITORY" ]; then
         bashio::exit.nok "[Error] git origin does not match $REPOSITORY!";
-        return
     fi
 
     bashio::log.info "[Info] Git origin is correctly set to $REPOSITORY"
-    OLD_COMMIT=$(git rev-parse HEAD)
+    OLD_COMMIT=$(git rev-parse HEAD) \
+        || bashio::exit.nok "[Error] Failed to determine the current commit"
 
     # Always do a fetch to update repos
     bashio::log.info "[Info] Start git fetch..."
@@ -174,7 +189,8 @@ function git-synchronize {
 function validate-config {
     bashio::log.info "[Info] Checking if something has changed..."
     # Compare commit ids & check config
-    NEW_COMMIT=$(git rev-parse HEAD)
+    NEW_COMMIT=$(git rev-parse HEAD) \
+        || bashio::exit.nok "[Error] Failed to determine the current commit"
     if [ "$NEW_COMMIT" == "$OLD_COMMIT" ]; then
         bashio::log.info "[Info] Nothing has changed."
         return

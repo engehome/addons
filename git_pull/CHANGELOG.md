@@ -1,5 +1,10 @@
 # Changelog
 
+## 8.0.2
+
+- Report failures when restoring backed up files after a fresh clone instead of hiding them
+- Fail with a clear error when git remote lookup, credential setup or `cd /config` fails
+
 ## 8.0.1
 - Fix bashio warn(ing) logger usage breaking deployment keys
 

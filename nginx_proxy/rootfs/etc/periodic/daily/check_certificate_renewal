@@ -4,11 +4,22 @@
 # ==============================================================================
 # Check certificate renewal
 # ==============================================================================
+declare certificate_timestamp
 
 CERTFILE=$(bashio::config 'certfile')
 
-if [ ! -f /tmp/certificate_timestamp ] || [[ $(stat "/ssl/${CERTFILE}" -c %y) != $(cat /tmp/certificate_timestamp) ]]; then
-  bashio::log.info "Reloading nginx to reload new certificate file"
-  stat "/ssl/${CERTFILE}" -c %y > /tmp/certificate_timestamp
-  nginx -c /etc/nginx.conf -s reload
+if ! certificate_timestamp=$(stat "/ssl/${CERTFILE}" -c %y); then
+  bashio::exit.nok "Can't read certificate file /ssl/${CERTFILE}"
 fi
+
+if [ -f /tmp/certificate_timestamp ] \
+  && [ "$(cat /tmp/certificate_timestamp)" == "${certificate_timestamp}" ]; then
+  exit 0
+fi
+
+bashio::log.info "Reloading nginx to reload new certificate file"
+if ! nginx -c /etc/nginx.conf -s reload; then
+  bashio::exit.nok "Reloading nginx failed, retrying on the next check"
+fi
+
+echo "${certificate_timestamp}" > /tmp/certificate_timestamp
