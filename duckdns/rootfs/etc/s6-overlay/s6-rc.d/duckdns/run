@@ -16,6 +16,19 @@ DOMAINS=$(bashio::config 'domains | join(",")')
 WAIT_TIME=$(bashio::config 'seconds')
 ALGO=$(bashio::config 'lets_encrypt.algo')
 
+# Call the DuckDNS update API. The token is passed through a curl config on
+# stdin, so it never shows up in the process list.
+function duckdns_update() {
+    curl -s -K - <<-EOF
+	url = "https://www.duckdns.org/update"
+	get
+	data-urlencode = "domains=${DOMAINS}"
+	data-urlencode = "token=${TOKEN}"
+	data-urlencode = "verbose=true"
+	data-urlencode = "${1}"
+	EOF
+}
+
 # Function that performs a renew
 function le_renew() {
     local domain_args=()
@@ -85,7 +98,7 @@ while true; do
     fi
 
     if [[ ${ipv6} == *:* ]]; then
-        if answer="$(curl -s "https://www.duckdns.org/update?domains=${DOMAINS}&token=${TOKEN}&ipv6=${ipv6}&verbose=true")" && [ "${answer}" != 'KO' ]; then
+        if answer="$(duckdns_update "ipv6=${ipv6}")" && [ "${answer}" != 'KO' ]; then
             if [[ "${answer}" == *NOCHANGE* ]]; then
    		bashio::log.debug "${answer}"
 	    else
@@ -97,7 +110,7 @@ while true; do
     fi
 
     if [[ -z ${ipv4} || ${ipv4} == *.* ]]; then
-        if answer="$(curl -s "https://www.duckdns.org/update?domains=${DOMAINS}&token=${TOKEN}&ip=${ipv4}&verbose=true")" && [ "${answer}" != 'KO' ]; then
+        if answer="$(duckdns_update "ip=${ipv4}")" && [ "${answer}" != 'KO' ]; then
             if [[ "${answer}" == *NOCHANGE* ]]; then
    		bashio::log.debug "${answer}"
 	    else

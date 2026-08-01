@@ -8,6 +8,18 @@ SYS_TOKEN=$(jq --raw-output '.token' $CONFIG_PATH)
 SYS_CERTFILE=$(jq --raw-output '.lets_encrypt.certfile' $CONFIG_PATH)
 SYS_KEYFILE=$(jq --raw-output '.lets_encrypt.keyfile' $CONFIG_PATH)
 
+# Call the DuckDNS update API. The token is passed through a curl config on
+# stdin, so it never shows up in the process list.
+duckdns_update() {
+    curl -s -K - <<-EOF
+	url = "https://www.duckdns.org/update"
+	get
+	data-urlencode = "domains=${1}"
+	data-urlencode = "token=${SYS_TOKEN}"
+	$(shift; for arg in "$@"; do echo "data-urlencode = \"${arg}\""; done)
+	EOF
+}
+
 # https://github.com/lukas2511/dehydrated/blob/master/docs/examples/hook.sh
 
 deploy_challenge() {
@@ -31,7 +43,7 @@ deploy_challenge() {
     #   TXT record. For HTTP validation it is the value that is expected
     #   be found in the $TOKEN_FILENAME file.
 
-    curl -s "https://www.duckdns.org/update?domains=$ALIAS&token=$SYS_TOKEN&txt=$TOKEN_VALUE"
+    duckdns_update "$ALIAS" "txt=$TOKEN_VALUE"
     timeout 60s bash -c -- "
         while ! dig -t txt \"_acme-challenge.$ALIAS\" | grep -F \"$TOKEN_VALUE\" > /dev/null; do
             sleep 5;
@@ -49,7 +61,7 @@ clean_challenge() {
     #
     # The parameters are the same as for deploy_challenge.
 
-    curl -s "https://www.duckdns.org/update?domains=$ALIAS&token=$SYS_TOKEN&txt=removed&clear=true"
+    duckdns_update "$ALIAS" "txt=removed" "clear=true"
 }
 
 deploy_cert() {
