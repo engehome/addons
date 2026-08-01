@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.3.1
+
+- Deduplicate the service finish scripts into a shared helper function
+
 ## 0.3.0
 
 - Prevent race condition reading secrets on startup

@@ -1,5 +1,9 @@
 # Changelog
 
+## 3.11.2
+
+- Deduplicate the service finish scripts into a shared helper function
+
 ## 3.11.1
 
 - Update to new nginx http2 directive. This also suppress a deprecation warning.

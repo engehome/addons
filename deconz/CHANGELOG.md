@@ -1,5 +1,9 @@
 # Changelog
 
+## 8.2.1
+
+- Deduplicate the IKEA and Ledvance OTA updaters into shared helper functions
+
 ## 8.2.0
 
 - Bump deCONZ to 2.30.2 [[CHANGELOG](https://github.com/dresden-elektronik/deconz-rest-plugin/releases/tag/v2.30.2)]
