@@ -4,16 +4,16 @@
 # ==============================================================================
 # Download available firmware update for IKEA
 # ==============================================================================
+# shellcheck disable=SC1091
+# shellcheck source=deconz/rootfs/usr/lib/deconz/otau.sh
+source /usr/lib/deconz/otau.sh
+
 readonly URL_IKEA="http://fw.ota.homesmart.ikea.net/feed/version_info.json"
 
-# Ensure otau folder exists
-mkdir -p "/data/otau"
+otau::start "IKEA"
 
-bashio::log.info "Running the IKEA OTA updater..."
-
-if ! IKEA_DATA="$(curl -sL ${URL_IKEA})"; then
-    bashio::log.info "Can't fetch data from ikea!"
-    exec sleep 18000
+if ! IKEA_DATA="$(otau::fetch_index "${URL_IKEA}")"; then
+    otau::sleep_until_retry "Can't fetch data from ikea!"
 fi
 
 IKEA_DATA_SIZE="$(echo "${IKEA_DATA}" | jq --raw-output '. | length')"
@@ -24,12 +24,9 @@ for (( i=0; i < "${IKEA_DATA_SIZE}"; i++ )); do
         continue
     fi
 
-    OTAU_FILE="/data/otau/${OTAU_URL##*/}"
-    if [ -f "${OTAU_FILE}" ]; then
-        continue
-    fi
+    otau::is_downloaded "${OTAU_URL##*/}" && continue
 
-    curl -s -L -o "${OTAU_FILE}" "${OTAU_URL}"
+    otau::download "${OTAU_URL}" "${OTAU_URL##*/}"
 done
 
-exec sleep 259200
+otau::sleep_until_next_run

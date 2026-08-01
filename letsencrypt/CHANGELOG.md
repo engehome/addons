@@ -1,5 +1,9 @@
 # Changelog
 
+## 5.4.10
+
+- Deduplicate the DNS provider handling into shared helper functions
+
 ## 5.4.9
 
 - Fix pending issue in 5.4.8 with trust store when using a custom ACME server

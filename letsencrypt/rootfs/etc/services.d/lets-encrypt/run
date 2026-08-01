@@ -4,6 +4,10 @@
 # ==============================================================================
 # Start sshd service if enabled
 # ==============================================================================
+# shellcheck disable=SC1091
+# shellcheck source=letsencrypt/rootfs/usr/lib/letsencrypt/dns.sh
+source /usr/lib/letsencrypt/dns.sh
+
 CERT_DIR=/data/letsencrypt
 WORK_DIR=/data/workdir
 ACME_ARGUMENTS=()
@@ -37,252 +41,83 @@ if [ "${CHALLENGE}" == "dns" ]; then
     case "${DNS_PROVIDER}" in
         # Azure
         'dns-azure')
-            bashio::config.require 'dns.azure_config'
+            dns::config.require_provider_options "${DNS_PROVIDER}"
             AZURE_CREDS="$(bashio::config 'dns.azure_config')"
-
             export AZURE_CREDS
-            if [ -f "/share/${AZURE_CREDS}" ]; then
-              cp -f "/share/${AZURE_CREDS}" "/data/azure_creds"
-              chmod 600 "/data/azure_creds"
-            else
-              bashio::log.error "Azure credentials file '${AZURE_CREDS}' not found in /share directory"
-              exit 1
-            fi
+            dns::credentials.copy_from_share \
+                "${AZURE_CREDS}" "/data/azure_creds" "Azure"
             ACME_ARGUMENTS+=("--authenticator" "${DNS_PROVIDER}" "--${DNS_PROVIDER}-config" "/data/azure_creds")
             ;;
 
         # CloudFlare
         'dns-cloudflare')
             if bashio::config.exists 'dns.cloudflare_api_token'; then
-              bashio::log.info "Use CloudFlare token"
-              echo "dns_cloudflare_api_token = $(bashio::config 'dns.cloudflare_api_token')" >> "/data/dnsapikey"
+                bashio::log.info "Use CloudFlare token"
+                dns::credentials.append \
+                    "dns_cloudflare_api_token" 'dns.cloudflare_api_token'
             else
-              bashio::log.warning "Use CloudFlare global key (not recommended!)"
-              echo -e "dns_cloudflare_email = $(bashio::config 'dns.cloudflare_email')\n" \
-                  "dns_cloudflare_api_key = $(bashio::config 'dns.cloudflare_api_key')\n" >> "/data/dnsapikey"
+                bashio::log.warning "Use CloudFlare global key (not recommended!)"
+                dns::credentials.append "dns_cloudflare_email" 'dns.cloudflare_email'
+                dns::credentials.append "dns_cloudflare_api_key" 'dns.cloudflare_api_key'
             fi
-            ACME_ARGUMENTS+=("--${DNS_PROVIDER}" "--${DNS_PROVIDER}-credentials" "/data/dnsapikey" "--${DNS_PROVIDER}-propagation-seconds" "${PROPAGATION_SECONDS}")
+            dns::acme.credentials_args "${DNS_PROVIDER}" "plugin"
             ;;
 
-        # ClouDNS
-        'dns-cloudns')
-            bashio::config.require 'dns.cloudns_auth_password'
-            ACME_ARGUMENTS+=("--authenticator" "${DNS_PROVIDER}" "--${DNS_PROVIDER}-credentials" "/data/dnsapikey" "--${DNS_PROVIDER}-propagation-seconds" "${PROPAGATION_SECONDS}")
-            ;;
-
-        # desec
-        'dns-desec')
-            bashio::config.require 'dns.desec_token'
-            ACME_ARGUMENTS+=("--authenticator" "${DNS_PROVIDER}" "--${DNS_PROVIDER}-credentials" "/data/dnsapikey" "--${DNS_PROVIDER}-propagation-seconds" "${PROPAGATION_SECONDS}")
-            ;;
-
-        # DigitalOcean
-        'dns-digitalocean')
-            bashio::config.require 'dns.digitalocean_token'
-            ACME_ARGUMENTS+=("--authenticator" "${DNS_PROVIDER}" "--${DNS_PROVIDER}-credentials" "/data/dnsapikey" "--${DNS_PROVIDER}-propagation-seconds" "${PROPAGATION_SECONDS}")
-            ;;
-
-        # DirectAdmin
-        'dns-directadmin')
-            bashio::config.require 'dns.directadmin_url'
-            bashio::config.require 'dns.directadmin_username'
-            bashio::config.require 'dns.directadmin_password'
-            ACME_ARGUMENTS+=("--authenticator" "${DNS_PROVIDER}" "--${DNS_PROVIDER}-credentials" "/data/dnsapikey" "--${DNS_PROVIDER}-propagation-seconds" "${PROPAGATION_SECONDS}")
-            ;;
-
-        # domainoffensive
-        'dns-domainoffensive')
-            bashio::config.require 'dns.domainoffensive_token'
-            ACME_ARGUMENTS+=("--authenticator" "${DNS_PROVIDER}" "--${DNS_PROVIDER}-credentials" "/data/dnsapikey")
-            ;;
-
-        # Dreamhost
-        'dns-dreamhost')
-            bashio::config.require 'dns.dreamhost_baseurl'
-            bashio::config.require 'dns.dreamhost_api_key'
-            ACME_ARGUMENTS+=("--authenticator" "${DNS_PROVIDER}" "--${DNS_PROVIDER}-credentials" "/data/dnsapikey")
-            ;;
-
-        # DuckDNS
-        'dns-duckdns')
-            bashio::config.require 'dns.duckdns_token'
-            ACME_ARGUMENTS+=("--authenticator" "${DNS_PROVIDER}" "--${DNS_PROVIDER}-credentials" "/data/dnsapikey" "--${DNS_PROVIDER}-propagation-seconds" "${PROPAGATION_SECONDS}")
-            ;;
-
-        # Dynu
-        'dns-dynu')
-            bashio::config.require 'dns.dynu_auth_token'
-            ACME_ARGUMENTS+=("--authenticator" "${DNS_PROVIDER}" "--${DNS_PROVIDER}-credentials" "/data/dnsapikey" "--${DNS_PROVIDER}-propagation-seconds" "${PROPAGATION_SECONDS}")
-            ;;
-
-        # easyDNS
-        'dns-easydns')
-            bashio::config.require 'dns.easydns_key'
-            bashio::config.require 'dns.easydns_token'
-            bashio::config.require 'dns.easydns_endpoint'
-            ACME_ARGUMENTS+=("--authenticator" "${DNS_PROVIDER}" "--${DNS_PROVIDER}-credentials" "/data/dnsapikey" "--${DNS_PROVIDER}-propagation-seconds" "${PROPAGATION_SECONDS}")
-            ;;
-
-        # Eurodns
-        'dns-eurodns')
-            bashio::config.require 'dns.eurodns_applicationId'
-            bashio::config.require 'dns.eurodns_apiKey'
-            ACME_ARGUMENTS+=("--authenticator" "${DNS_PROVIDER}" "--${DNS_PROVIDER}-credentials" "/data/dnsapikey" "--${DNS_PROVIDER}-propagation-seconds" "${PROPAGATION_SECONDS}")
+        # Providers that do not support a propagation time
+        'dns-domainoffensive' | 'dns-dreamhost')
+            dns::config.require_provider_options "${DNS_PROVIDER}"
+            dns::acme.credentials_args "${DNS_PROVIDER}" "authenticator" "false"
             ;;
 
         # Gandi
         'dns-gandi')
-            if bashio::config.exists 'dns.gandi_sharing_id'; then
-                bashio::log.info "Use Gandi sharing ID"
-                echo "dns_gandi_sharing_id = $(bashio::config 'dns.gandi_sharing_id')" >> "/data/dnsapikey"
-            fi
-            if bashio::config.exists 'dns.gandi_token'; then
-                bashio::log.info "Use Gandi gandi_token"
-                echo "dns_gandi_token = $(bashio::config 'dns.gandi_token')" >> "/data/dnsapikey"
-            fi
-            if bashio::config.exists 'dns.gandi_api_key'; then
-                bashio::log.info "Use Gandi gandi_api_key"
-                echo "dns_gandi_api_key = $(bashio::config 'dns.gandi_api_key')" >> "/data/dnsapikey"
-            fi
-            ACME_ARGUMENTS+=("--authenticator" "${DNS_PROVIDER}" "--${DNS_PROVIDER}-credentials" "/data/dnsapikey" "--${DNS_PROVIDER}-propagation-seconds" "${PROPAGATION_SECONDS}" )
-            ;;
-
-        # GoDaddy
-        'dns-godaddy')
-            bashio::config.require 'dns.godaddy_secret'
-            bashio::config.require 'dns.godaddy_key'
-            ACME_ARGUMENTS+=("--authenticator" "${DNS_PROVIDER}" "--${DNS_PROVIDER}-credentials" "/data/dnsapikey" "--${DNS_PROVIDER}-propagation-seconds" "${PROPAGATION_SECONDS}")
+            for option in 'gandi_sharing_id' 'gandi_token' 'gandi_api_key'; do
+                if bashio::config.exists "dns.${option}"; then
+                    bashio::log.info "Use Gandi ${option}"
+                    dns::credentials.append "dns_${option}" "dns.${option}"
+                fi
+            done
+            dns::acme.credentials_args "${DNS_PROVIDER}"
             ;;
 
         # Google
         'dns-google')
-            bashio::config.require 'dns.google_creds'
+            dns::config.require_provider_options "${DNS_PROVIDER}"
             GOOGLE_CREDS="$(bashio::config 'dns.google_creds')"
             export GOOGLE_CREDS
-            if [ -f "/share/${GOOGLE_CREDS}" ]; then
-                cp -f "/share/${GOOGLE_CREDS}" "/data/${GOOGLE_CREDS}"
-                chmod 600 "/data/${GOOGLE_CREDS}"
-            else
-                bashio::log.error "Google credentials file '${GOOGLE_CREDS}' not found in /share directory"
-                exit 1
-            fi
+            dns::credentials.copy_from_share \
+                "${GOOGLE_CREDS}" "/data/${GOOGLE_CREDS}" "Google"
             ACME_ARGUMENTS+=("--${DNS_PROVIDER}" "--${DNS_PROVIDER}-credentials" "/data/${GOOGLE_CREDS}")
             ;;
 
         # Hurricane Electric
         'dns-he')
-            bashio::config.require 'dns.he_user'
-            bashio::config.require 'dns.he_pass'
-            ACME_ARGUMENTS+=("--authenticator" "dns-hurricane_electric" "--dns-hurricane_electric-credentials" "/data/dnsapikey" "--dns-hurricane_electric-propagation-seconds" "${PROPAGATION_SECONDS}")
-            ;;
-
-        # Hetzner
-        'dns-hetzner')
-            bashio::config.require 'dns.hetzner_api_token'
-            ACME_ARGUMENTS+=("--authenticator" "${DNS_PROVIDER}" "--${DNS_PROVIDER}-credentials" "/data/dnsapikey" "--${DNS_PROVIDER}-propagation-seconds" "${PROPAGATION_SECONDS}")
-            ;;
-
-        # Infomaniak
-        'dns-infomaniak')
-            bashio::config.require 'dns.infomaniak_api_token'
-            ACME_ARGUMENTS+=("--authenticator" "${DNS_PROVIDER}" "--${DNS_PROVIDER}-credentials" "/data/dnsapikey" "--${DNS_PROVIDER}-propagation-seconds" "${PROPAGATION_SECONDS}")
-            ;;
-
-        # INWX
-        'dns-inwx')
-            bashio::config.require 'dns.inwx_username'
-            bashio::config.require 'dns.inwx_password'
-            bashio::config.require 'dns.inwx_shared_secret'
-            ACME_ARGUMENTS+=("--authenticator" "${DNS_PROVIDER}" "--${DNS_PROVIDER}-credentials" "/data/dnsapikey" "--${DNS_PROVIDER}-propagation-seconds" "${PROPAGATION_SECONDS}")
-            ;;
-
-        # IONOS
-        'dns-ionos')
-            bashio::config.require 'dns.ionos_prefix'
-            bashio::config.require 'dns.ionos_secret'
-            bashio::config.require 'dns.ionos_endpoint'
-            ACME_ARGUMENTS+=("--authenticator" "${DNS_PROVIDER}" "--${DNS_PROVIDER}-credentials" "/data/dnsapikey" "--${DNS_PROVIDER}-propagation-seconds" "${PROPAGATION_SECONDS}")
-            ;;
-
-        # Joker
-        'dns-joker')
-            bashio::config.require 'dns.joker_username'
-            bashio::config.require 'dns.joker_password'
-            ACME_ARGUMENTS+=("--authenticator" "${DNS_PROVIDER}" "--${DNS_PROVIDER}-credentials" "/data/dnsapikey" "--${DNS_PROVIDER}-propagation-seconds" "${PROPAGATION_SECONDS}")
+            dns::config.require_provider_options "${DNS_PROVIDER}"
+            dns::acme.credentials_args "dns-hurricane_electric"
             ;;
 
         # Loopia
         'dns-loopia')
-            bashio::config.require 'dns.loopia_user'
-            bashio::config.require 'dns.loopia_password'
-            if (( PROPAGATION_SECONDS < 900 )); then
-                bashio::log.info "Increasing DNS propagation limit for Loopia to at least 900 seconds due to caching issues."
-                PROPAGATION_SECONDS=900
-            fi
-            ACME_ARGUMENTS+=("--authenticator" "${DNS_PROVIDER}" "--${DNS_PROVIDER}-credentials" "/data/dnsapikey" "--${DNS_PROVIDER}-propagation-seconds" "${PROPAGATION_SECONDS}")
-            ;;
-
-        # mijn.host
-        'dns-mijn-host')
-            bashio::config.require 'dns.mijn_host_api_key'
-            ACME_ARGUMENTS+=("--authenticator" "${DNS_PROVIDER}" "--${DNS_PROVIDER}-credentials" "/data/dnsapikey" "--${DNS_PROVIDER}-propagation-seconds" "${PROPAGATION_SECONDS}")
-            ;;
-
-        # Namecheap
-        'dns-namecheap')
-            bashio::config.require 'dns.namecheap_username'
-            bashio::config.require 'dns.namecheap_api_key'
-            ACME_ARGUMENTS+=("--authenticator" "${DNS_PROVIDER}" "--${DNS_PROVIDER}-credentials" "/data/dnsapikey" "--${DNS_PROVIDER}-propagation-seconds" "${PROPAGATION_SECONDS}")
-            ;;
-
-        # Netcup
-        'dns-netcup')
-            bashio::config.require 'dns.netcup_customer_id'
-            bashio::config.require 'dns.netcup_api_key'
-            bashio::config.require 'dns.netcup_api_password'
-            ACME_ARGUMENTS+=("--authenticator" "${DNS_PROVIDER}" "--${DNS_PROVIDER}-credentials" "/data/dnsapikey" "--${DNS_PROVIDER}-propagation-seconds" "${PROPAGATION_SECONDS}")
-            ;;
-
-        # Njalla
-        'dns-njalla')
-            bashio::config.require 'dns.njalla_token'
-            ACME_ARGUMENTS+=("--authenticator" "${DNS_PROVIDER}" "--${DNS_PROVIDER}-credentials" "/data/dnsapikey" "--${DNS_PROVIDER}-propagation-seconds" "${PROPAGATION_SECONDS}")
-            ;;
-
-        # noris network
-        'dns-noris')
-            bashio::config.require 'dns.noris_token'
-            ACME_ARGUMENTS+=("--authenticator" "${DNS_PROVIDER}" "--${DNS_PROVIDER}-credentials" "/data/dnsapikey" "--${DNS_PROVIDER}-propagation-seconds" "${PROPAGATION_SECONDS}")
+            dns::config.require_provider_options "${DNS_PROVIDER}"
+            dns::propagation.minimum 900 "Loopia caching issues"
+            dns::acme.credentials_args "${DNS_PROVIDER}"
             ;;
 
         # Plesk
         'dns-plesk')
-            bashio::config.require 'dns.plesk_username'
-            bashio::config.require 'dns.plesk_password'
-            bashio::config.require 'dns.plesk_api_url'
-            if (( PROPAGATION_SECONDS < 120 )); then
-                bashio::log.info "Increasing DNS propagation limit for Plesk to at least 120 seconds."
-                PROPAGATION_SECONDS=120
-            fi
-            ACME_ARGUMENTS+=("--authenticator" "${DNS_PROVIDER}" "--${DNS_PROVIDER}-credentials" "/data/dnsapikey" "--${DNS_PROVIDER}-propagation-seconds" "${PROPAGATION_SECONDS}")
-            ;;
-
-        #Porkbun
-        'dns-porkbun')
-            bashio::config.require 'dns.porkbun_key'
-            bashio::config.require 'dns.porkbun_secret'
-            ACME_ARGUMENTS+=("--authenticator" "${DNS_PROVIDER}" "--${DNS_PROVIDER}-credentials" "/data/dnsapikey" "--${DNS_PROVIDER}-propagation-seconds" "${PROPAGATION_SECONDS}")
+            dns::config.require_provider_options "${DNS_PROVIDER}"
+            dns::propagation.minimum 120 "Plesk"
+            dns::acme.credentials_args "${DNS_PROVIDER}"
             ;;
 
         # rfc2136
         'dns-rfc2136')
-            ACME_ARGUMENTS+=("--${DNS_PROVIDER}" "--${DNS_PROVIDER}-credentials" "/data/dnsapikey" "--${DNS_PROVIDER}-propagation-seconds" "${PROPAGATION_SECONDS}")
+            dns::acme.credentials_args "${DNS_PROVIDER}" "plugin"
             ;;
 
         # route53 - AWS
         'dns-route53')
-            bashio::config.require 'dns.aws_access_key_id'
-            bashio::config.require 'dns.aws_secret_access_key'
+            dns::config.require_provider_options "${DNS_PROVIDER}"
             AWS_ACCESS_KEY_ID="$(bashio::config 'dns.aws_access_key_id')"
             AWS_SECRET_ACCESS_KEY="$(bashio::config 'dns.aws_secret_access_key')"
             export AWS_ACCESS_KEY_ID
@@ -290,34 +125,20 @@ if [ "${CHALLENGE}" == "dns" ]; then
             ACME_ARGUMENTS+=("--${DNS_PROVIDER}")
             ;;
 
-        # Simply
-        'dns-simply')
-            bashio::config.require 'dns.simply_account_name'
-            bashio::config.require 'dns.simply_api_key'
-            ACME_ARGUMENTS+=("--authenticator" "${DNS_PROVIDER}" "--${DNS_PROVIDER}-credentials" "/data/dnsapikey" "--${DNS_PROVIDER}-propagation-seconds" "${PROPAGATION_SECONDS}")
-            ;;
-
         # TransIP
         'dns-transip')
-            bashio::config.require 'dns.transip_username'
-            bashio::config.require 'dns.transip_api_key'
-            if (( PROPAGATION_SECONDS < 240 )); then
-                bashio::log.info "Increasing DNS propagation time for TransIP to at least 240 seconds."
-                PROPAGATION_SECONDS=240
-            fi
-            ACME_ARGUMENTS+=("--authenticator" "${DNS_PROVIDER}" "--${DNS_PROVIDER}-credentials" "/data/dnsapikey" "--${DNS_PROVIDER}-propagation-seconds" "${PROPAGATION_SECONDS}")
-              ;;
-
-        # WebSupport
-        'dns-websupport')
-            bashio::config.require 'dns.websupport_identifier'
-            bashio::config.require 'dns.websupport_secret_key'
-            ACME_ARGUMENTS+=("--authenticator" "${DNS_PROVIDER}" "--${DNS_PROVIDER}-credentials" "/data/dnsapikey" "--${DNS_PROVIDER}-propagation-seconds" "${PROPAGATION_SECONDS}")
+            dns::config.require_provider_options "${DNS_PROVIDER}"
+            dns::propagation.minimum 240 "TransIP"
+            dns::acme.credentials_args "${DNS_PROVIDER}"
             ;;
 
-        #All other DNS providers
         *)
-            ACME_ARGUMENTS+=("--${DNS_PROVIDER}" "--${DNS_PROVIDER}-credentials" "/data/dnsapikey")
+            if dns::config.require_provider_options "${DNS_PROVIDER}"; then
+                dns::acme.credentials_args "${DNS_PROVIDER}"
+            else
+                # All other DNS providers
+                dns::acme.credentials_args "${DNS_PROVIDER}" "plugin" "false"
+            fi
             ;;
     esac
 else
